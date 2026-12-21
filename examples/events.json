@@ -1,0 +1,8 @@
+{
+  "title":"沪杭 AI 活动精选（演示）",
+  "intro":"欢迎在群里约伴！",
+  "events":[
+    {"id":"demo-sh","city":"上海","name":"AI 工具分享夜（示例）","start":"2030-12-26T19:30","end":"2030-12-26T21:30","place":"杨浦·示例空间","url":"https://example.org/sh","summary":"带自己的应用来演示。","terms":"免费，需审核，限30人","source":"模拟主办方页","verified":true,"selected":true},
+    {"id":"demo-hz","city":"杭州","name":"智能体开发日（示例）","start":"2031-01-12T10:00","end":"2031-01-12T18:00","place":"西湖·示例会场","url":"https://example.org/hz","summary":"开发者项目展示。","terms":"限额200人","source":"模拟主办方页","verified":true,"major":true,"selected":false}
+  ]
+}
