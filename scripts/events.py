@@ -9,7 +9,12 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Asia/Shanghai")
-FIELDS = dict(start="开始", end="结束", place="地点", terms="报名条件", url="入口", city="城市")
+FIELDS = dict(start="开始", end="结束", place="地点", terms="报名条件", url="入口", city="城市", status="报名状态", deadline="截止")
+STATES = {"open":"可申请", "waitlist":"候补", "closed":"报名关闭", "full":"已满", "cancelled":"取消", "unknown":"未核实"}
+
+
+def selectable(e):
+    return e.get("verified") is True and e.get("status") in ("open", "waitlist")
 
 
 def local(value):
@@ -30,6 +35,10 @@ def index(data):
             raise ValueError("结束时间须晚于开始时间")
         if e["id"] in rows and rows[e["id"]] != e:
             raise ValueError("同一 id 存在冲突，请核对 " + e["id"])
+        if e.get("status", "unknown") not in STATES:
+            raise ValueError("不支持的报名状态")
+        if e.get("deadline"):
+            local(e["deadline"])
         rows[e["id"]] = e
     return rows
 
@@ -46,6 +55,9 @@ def upcoming(rows, now):
             continue
         future = start >= day + timedelta(days=14)
         if not future or e.get("major") is True:
+            e = dict(e, status=e.get("status", "unknown"), deadline=e.get("deadline", ""))
+            if e["deadline"] and local(e["deadline"]) <= now and e["status"] in ("open", "waitlist"):
+                e["status"] = "closed"
             out.append((future, e))
     return sorted(out, key=lambda pair: local(pair[1]["start"]))
 
@@ -55,9 +67,12 @@ def block(e, short=False):
     date = f'{a.year}年{a.month}月{a.day}日（周{"一二三四五六日"[a.weekday()]}）'
     hours = a.strftime("%H:%M–") + b.strftime("%H:%M" if a.date() == b.date() else "%m月%d日 %H:%M")
     title = f'{e["name"]}（{e["city"]}）'
+    state = STATES[e.get("status", "unknown")]
+    if e.get("deadline"):
+        state += local(e["deadline"]).strftime(" · %m月%d日 %H:%M截止")
     if short:
-        return f'{title}\n{date} {hours}｜{e["place"]}\n{e["terms"]}\n{e["url"]}'
-    return (f'{title}\n日期：{date}\n时间：{hours}\n地点：{e["place"]}\n报名入口：{e["url"]}'
+        return f'{title}\n{date} {hours}｜{e["place"]}\n{state}｜{e["terms"]}\n{e["url"]}'
+    return (f'{title}\n日期：{date}\n时间：{hours}\n地点：{e["place"]}\n报名状态：{state}\n报名入口：{e["url"]}'
             f'\n活动简介：{e["summary"]} {e["terms"]}\n来源：{e["source"]}')
 
 
@@ -65,7 +80,14 @@ def report(items, old):
     groups = {"新增": [], "已有活动变更": [], "未来大型活动": [], "原页未核实": []}
     for future, e in items:
         prev = old.get(e["id"])
-        changes = [] if not prev else [f"{v}：{prev[k]} → {e[k]}" for k, v in FIELDS.items() if prev[k] != e[k]]
+        changes = []
+        if prev:
+            for k, label in FIELDS.items():
+                before, after = prev.get(k, ""), e.get(k, "")
+                if k == "status":
+                    before, after = STATES[before or "unknown"], STATES[after or "unknown"]
+                if before != after:
+                    changes.append(f"{label}：{before or '未列'} → {after or '未列'}")
         if prev and prev.get("verified") != e.get("verified"):
             changes.append("原页核实状态变化")
         if prev and not changes:
@@ -89,8 +111,8 @@ def notice(data, items, limit):
     for future, e in items:
         if e.get("selected") is not True:
             continue
-        if e.get("verified") is not True:
-            raise ValueError("请先核实 " + e["id"])
+        if not selectable(e):
+            raise ValueError("活动未核实或已停止报名，请取消勾选 " + e["id"])
         prefix = "🗓 未来大型活动\n" if future and future not in seen else ""
         item = prefix + block(e, True)
         if units(page + "\n\n" + item) > limit:
@@ -119,7 +141,7 @@ def picker(items):
     escape = html.escape
     cards = []
     for future, e in items:
-        if e.get("verified") is not True:
+        if not selectable(e):
             continue
         label = ("未来预告 · " if future else "") + block(e, True).rsplit("\n", 1)[0]
         checked = " checked" if e.get("selected") is True else ""
@@ -127,12 +149,12 @@ def picker(items):
                      f'{escape(label)}\n{escape(e["summary"])}</label>'
                      f'<a href="{escape(e["url"])}" target="_blank" rel="noreferrer">查看活动 ↗</a></section>')
     return """<!doctype html><html lang="zh"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>福秀 · AI 活动</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>AI活动雷达</title>
 <style>body{max-width:680px;margin:auto;padding:20px;font:16px/1.65 system-ui;color:#172e37;background:#f6f6ef}
 section{border-bottom:1px solid #ccd4cf;padding:16px 0}label{display:block;white-space:pre-line;cursor:pointer}
 label:first-line{font-weight:bold}input{accent-color:teal;width:18px;height:18px;margin-right:10px}
 a{color:teal}footer{position:sticky;bottom:0;background:#f6f6ef;padding:10px 0}textarea{width:98%}</style>
-<h1>福秀 · AI 活动</h1>勾选想去的场次，复制底部选择结果给助手。""" + "".join(cards) + """
+<h1>AI活动雷达</h1>勾选想去的场次，复制底部选择结果给助手。""" + "".join(cards) + """
 <footer><output></output><textarea readonly aria-label="选择结果" onclick="this.select()"></textarea></footer>
 <script>function update(){const ids=Array.from(document.querySelectorAll('input:checked'),x=>x.value)
 document.querySelector('output').textContent='已选 '+ids.length+' 场'

@@ -1,4 +1,4 @@
 interface:
-  display_name: "福秀的 AI 活动"
+  display_name: "AI活动雷达"
   short_description: "查找沪杭线下 AI 活动，核对报名信息并生成微信群公告"
-  default_prompt: "用 $fuxiu-ai-events 整理未来两周的沪杭 AI 线下活动，优先上海，列出新增和变更。"
+  default_prompt: "用 $ai-event-radar 整理未来两周的沪杭 AI 线下活动，优先上海，列出新增和变更。"
